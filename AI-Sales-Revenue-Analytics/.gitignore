@@ -9,6 +9,7 @@ outputs/
 data/external/
 data/mapping_profiles/
 data/workspaces/
+reports/real_data/
 .DS_Store
 .env
 .streamlit/secrets.toml

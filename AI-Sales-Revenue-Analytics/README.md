@@ -1,79 +1,64 @@
-# RetailX: Customer Segmentation with Ground-Truth Validation
+# RetailX: Real Retail Customer Segmentation
 
-Synthetic RetailX sales pipeline. Customers belong to five latent behavior types (Bargain Hunters, Loyal Regulars, Big Spenders, Occasional Shoppers, Impulse Buyers) that actually drive order frequency, timing, basket size, and discount usage. The pipeline generates reproducible synthetic data, cleans it, builds per-customer features, runs K-Means clustering (k=2..8), validates clusters against the held-out latent ground truth, and compares algorithms plus a supervised ceiling.
+The primary workflow now analyzes the **UCI Online Retail** transaction dataset, a real historical transaction dataset from a UK online retailer. It is licensed under **CC BY 4.0**. Cite it as: Chen, D. (2015). *Online Retail* [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C5BW33.
 
-## Pipeline
+This is a public-data analytics prototype, not a live connection to a retailer. It does not contain cost data, so it cannot calculate profit or margin. Its retrospective validation is not a controlled experiment and does not prove that marketing actions cause revenue changes.
 
-1. Generate reproducible synthetic data (writes to `v2/data/raw/`):
+## Run the real-data workflow
 
-```powershell
-python src/generate_data.py --out-dir v2/data/raw
-```
-
-2. Run cleaning, features, clustering, validation, and reporting (writes CSVs to `v2/reports/`):
+From the repository root, enter the project directory first:
 
 ```powershell
-python v2/run_v2.py
+Set-Location AI-Sales-Revenue-Analytics
 ```
 
-## Quick start
-
-1. Create and activate a virtual environment:
+Install the pinned dependencies:
 
 ```powershell
 python -m venv .venv
 .venv\Scripts\Activate.ps1
-```
-
-2. Install dependencies:
-
-```powershell
 pip install -r requirements.txt
 ```
 
-3. Run the full pipeline:
+Download the source workbook if it is not already present, then run the pipeline:
+
+```powershell
+python -m src.download_uci_data
+python -m src.real_pipeline
+```
+
+The downloader saves `data/external/online_retail.xlsx`. Both the source data and customer-level outputs are ignored by Git. The pipeline writes customer-level cluster assignments under `data/processed/real_retail/` and aggregate reports under `reports/real_data/`.
+
+To analyze a local CSV or Excel export with the same UCI column names, pass its path:
+
+```powershell
+python -m src.real_pipeline --input path\to\transactions.xlsx
+```
+
+## What the real workflow does
+
+1. Loads the public transaction workbook (or a CSV/XLSX with the UCI schema).
+2. Removes exact duplicate rows, rows without a customer ID, malformed dates/numbers, zero quantities, and negative unit prices. It retains negative-quantity cancellation/refund lines.
+3. Calculates positive-purchase order metrics separately from net revenue. Cancellation/refund line amounts reduce net revenue; the data has no cost or discount fields, so profit and margin are unavailable.
+4. Builds customer features and selects a K-Means cluster count from `k=2..8` by silhouette score. The workflow does not use or create synthetic “latent type” labels.
+5. Reports segment profiles and evaluates historical segments against repeat purchase and net revenue in the final 90 days of the dataset. The holdout period chooses its own cluster count, reported separately. This is retrospective association only; validating campaign impact requires a controlled campaign or other causal design.
+6. Keeps raw data and customer-level assignments out of Git. The aggregate reports do not include customer IDs.
+
+Generated reports include `cleaning_log.csv`, `k_selection.csv`, `segment_profile.csv`, `future_validation.csv`, and `run_summary.json`.
+
+## Synthetic demo
+
+The original reproducible synthetic-data experiment remains available separately:
 
 ```powershell
 python src/generate_data.py --out-dir v2/data/raw
 python v2/run_v2.py
 ```
 
-## Repository structure
+That workflow intentionally generates latent behavior labels for evaluation; its scores are not results from the real UCI data.
 
+## Tests
+
+```powershell
+python -m unittest discover -s tests -v
 ```
-AI-Sales-Revenue-Analytics/
-├── archive/                 # superseded generator (generate_data_old.py)
-├── src/
-│   ├── __init__.py
-│   ├── config.py            # SEED and project paths
-│   └── generate_data.py     # synthetic generator with latent-type-driven behavior
-├── v2/
-│   ├── run_v2.py            # full cleaning/features/clustering/validation pipeline
-│   ├── data/raw/            # generated synthetic data (gitignored, reproducible)
-│   └── reports/             # cleaning_log.csv, k_selection.csv, segment_profile_k5.csv, customer_labels_k5.csv, ...
-├── _cleanup_trash/          # superseded files moved out of the active tree
-├── requirements.txt         # pandas, numpy, scikit-learn, scipy (pinned)
-├── README.md
-└── .gitignore
-```
-
-## Verified metrics (single reproducible run, seed 42)
-
-- Raw rows before dedup: 37,749; rows after dedup: 37,562; PCT_RETAINED: 99.5046%
-- Duplicates dropped: 187; corrupt discounts fixed: 75
-- Clustering features: Num_Orders, Avg_Order_Value, Recency_Days, Avg_Items_Per_Order
-- K selection (k=2..8): best silhouette at k=2
-- K=5 vs latent ground truth: ARI_GT 0.3563, NMI_GT 0.4100
-- Supervised ceiling (RandomForest, 5-fold): accuracy 0.7541, macro F1 0.7553
-
-## Git handling
-
-- Tracked: `src/`, `v2/run_v2.py`, `v2/reports/`, `archive/`, `requirements.txt`, `README.md`, `.gitignore`
-- Gitignored (not committed): `.venv/`, `__pycache__/`, `*.pyc`, `.env`, `mlflow.db`, `mlruns/`, `v2/data/raw/`, `_cleanup_trash/`, `venv/`
-
-Generated data under `v2/data/raw/` is reproducible via `src/generate_data.py` and is deliberately not committed.
-
-## Notes
-
-- Latent customer types are ground truth for evaluation only; they are never used as clustering features (no data leakage).
-- A fresh-clone reproducibility test could not be completed because the environment has no network access to PyPI (`pip install` times out). Do not claim fresh-clone reproducibility without verification.
